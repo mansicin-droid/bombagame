@@ -1,5 +1,6 @@
 package com.example.game.coop
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -79,6 +80,13 @@ private tailrec fun Context?.findActivity(): Activity? =
     else -> null
   }
 
+@SuppressLint("DiscouragedApi")
+private fun resolveWebClientId(context: Context): String? {
+  val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+  if (resId == 0) return null
+  return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+}
+
 fun attemptAutoSignIn(
   context: Context,
   credentialManager: CredentialManager,
@@ -95,9 +103,7 @@ fun attemptAutoSignIn(
     return
   }
   val clientId =
-    try {
-      context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    resolveWebClientId(context) ?: run {
       onUnauthenticated()
       return
     }
@@ -139,9 +145,7 @@ fun onGoogleSignInClicked(
     return
   }
   val clientId =
-    try {
-      context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    resolveWebClientId(context) ?: run {
       onAuthError("Google Giriş yapılandırması eksik.")
       return
     }
