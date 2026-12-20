@@ -88,7 +88,8 @@ fun SonOnDakikaApp(
   val bestRecord by coopViewModel.bestRecord.collectAsStateWithLifecycle()
   val gearInventory by coopViewModel.gearInventory.collectAsStateWithLifecycle()
   val heroBonuses by coopViewModel.heroBonuses.collectAsStateWithLifecycle()
-  val voiceRecording by coopViewModel.voiceRecording.collectAsStateWithLifecycle()
+  val micEnabled by coopViewModel.micEnabled.collectAsStateWithLifecycle()
+  val isSpeaking by coopViewModel.isSpeaking.collectAsStateWithLifecycle()
   val speakerMuted by coopViewModel.speakerMuted.collectAsStateWithLifecycle()
   val activeSpeakerName by coopViewModel.activeSpeakerName.collectAsStateWithLifecycle()
 
@@ -299,7 +300,8 @@ fun SonOnDakikaApp(
         displayName = coopViewModel.displayName,
         selectedMode = selectedMode,
         userRecord = bestRecord,
-        voiceRecording = voiceRecording,
+        micEnabled = micEnabled,
+        isSpeaking = isSpeaking,
         speakerMuted = speakerMuted,
         activeSpeakerName = activeSpeakerName,
         openRoomsState = openRoomsState,
@@ -335,8 +337,8 @@ fun SonOnDakikaApp(
         onLeaveRoom = {
           coopViewModel.leaveCurrentRoom()
         },
-        onStartTalk = { coopViewModel.startVoiceRecording() },
-        onStopTalk = { coopViewModel.stopVoiceRecording() },
+        onMicPermissionResult = { granted -> coopViewModel.ensureOpenMicRunning(granted) },
+        onToggleMic = { hasPerm -> coopViewModel.toggleMic(hasPerm) },
         onToggleSpeaker = { coopViewModel.toggleSpeakerMute() },
         onToggleSound = {
           engine.toggleSound()
@@ -396,11 +398,12 @@ fun SonOnDakikaApp(
 
       CombatHud(
         snapshot = hud,
-        voiceRecording = voiceRecording,
+        micEnabled = micEnabled,
+        isSpeaking = isSpeaking,
         speakerMuted = speakerMuted,
         activeSpeakerName = activeSpeakerName,
-        onStartTalk = { coopViewModel.startVoiceRecording() },
-        onStopTalk = { coopViewModel.stopVoiceRecording() },
+        onMicPermissionResult = { granted -> coopViewModel.ensureOpenMicRunning(granted) },
+        onToggleMic = { hasPerm -> coopViewModel.toggleMic(hasPerm) },
         onToggleSpeaker = { coopViewModel.toggleSpeakerMute() },
         onPause = {
           engine.pause()
@@ -486,11 +489,12 @@ fun SonOnDakikaApp(
 @Composable
 private fun CombatHud(
   snapshot: HudSnapshot,
-  voiceRecording: Boolean,
+  micEnabled: Boolean,
+  isSpeaking: Boolean,
   speakerMuted: Boolean,
   activeSpeakerName: String?,
-  onStartTalk: () -> Unit,
-  onStopTalk: () -> Unit,
+  onMicPermissionResult: (Boolean) -> Unit,
+  onToggleMic: (Boolean) -> Unit,
   onToggleSpeaker: () -> Unit,
   onPause: () -> Unit,
   onToggleSound: () -> Unit,
@@ -820,13 +824,14 @@ private fun CombatHud(
       }
 
       if (snapshot.isCoop) {
-        VoicePushToTalkControl(
-          isRecording = voiceRecording,
+        OpenMicVoiceControl(
+          micEnabled = micEnabled,
+          isSpeaking = isSpeaking,
           speakerMuted = speakerMuted,
           activeSpeakerName = activeSpeakerName,
           compact = true,
-          onStartTalk = onStartTalk,
-          onStopTalk = onStopTalk,
+          onPermissionResult = onMicPermissionResult,
+          onToggleMic = onToggleMic,
           onToggleSpeaker = onToggleSpeaker,
         )
       }

@@ -70,7 +70,8 @@ fun MenuScreen(
   displayName: String,
   selectedMode: GameMode,
   userRecord: UserRecord?,
-  voiceRecording: Boolean,
+  micEnabled: Boolean,
+  isSpeaking: Boolean,
   speakerMuted: Boolean,
   activeSpeakerName: String?,
   openRoomsState: UiState<List<CoopRoom>>,
@@ -84,8 +85,8 @@ fun MenuScreen(
   onJoinRoom: (String) -> Unit,
   onStartRoomMatch: () -> Unit,
   onLeaveRoom: () -> Unit,
-  onStartTalk: () -> Unit,
-  onStopTalk: () -> Unit,
+  onMicPermissionResult: (Boolean) -> Unit,
+  onToggleMic: (Boolean) -> Unit,
   onToggleSpeaker: () -> Unit,
   onToggleSound: () -> Unit,
   onToggleTestMode: () -> Unit,
@@ -381,13 +382,14 @@ fun MenuScreen(
               room = activeRoom,
               players = roomPlayers,
               isHost = activeRoom.hostId == currentUserId,
-              voiceRecording = voiceRecording,
+              micEnabled = micEnabled,
+              isSpeaking = isSpeaking,
               speakerMuted = speakerMuted,
               activeSpeakerName = activeSpeakerName,
               onStart = onStartRoomMatch,
               onLeave = onLeaveRoom,
-              onStartTalk = onStartTalk,
-              onStopTalk = onStopTalk,
+              onMicPermissionResult = onMicPermissionResult,
+              onToggleMic = onToggleMic,
               onToggleSpeaker = onToggleSpeaker,
             )
           } else {
@@ -557,13 +559,14 @@ private fun ActiveRoomLobbyPanel(
   room: CoopRoom,
   players: List<CoopPlayer>,
   isHost: Boolean,
-  voiceRecording: Boolean,
+  micEnabled: Boolean,
+  isSpeaking: Boolean,
   speakerMuted: Boolean,
   activeSpeakerName: String?,
   onStart: () -> Unit,
   onLeave: () -> Unit,
-  onStartTalk: () -> Unit,
-  onStopTalk: () -> Unit,
+  onMicPermissionResult: (Boolean) -> Unit,
+  onToggleMic: (Boolean) -> Unit,
   onToggleSpeaker: () -> Unit,
 ) {
   val palette = listOf(Color(0xFF38BDF8), Color(0xFF2CE59B), Color(0xFFA855F7), Color(0xFFF4B942))
@@ -630,17 +633,18 @@ private fun ActiveRoomLobbyPanel(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = "Sesli Sohbet",
+          text = "Sesli Sohbet (Sürekli Açık)",
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        VoicePushToTalkControl(
-          isRecording = voiceRecording,
+        OpenMicVoiceControl(
+          micEnabled = micEnabled,
+          isSpeaking = isSpeaking,
           speakerMuted = speakerMuted,
           activeSpeakerName = activeSpeakerName,
           compact = false,
-          onStartTalk = onStartTalk,
-          onStopTalk = onStopTalk,
+          onPermissionResult = onMicPermissionResult,
+          onToggleMic = onToggleMic,
           onToggleSpeaker = onToggleSpeaker,
         )
       }

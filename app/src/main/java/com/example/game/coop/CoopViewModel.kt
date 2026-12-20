@@ -98,8 +98,11 @@ class CoopViewModel(
   private val _actionError = MutableStateFlow<String?>(null)
   val actionError: StateFlow<String?> = _actionError.asStateFlow()
 
-  private val _voiceRecording = MutableStateFlow(false)
-  val voiceRecording: StateFlow<Boolean> = _voiceRecording.asStateFlow()
+  private val _micEnabled = MutableStateFlow(true)
+  val micEnabled: StateFlow<Boolean> = _micEnabled.asStateFlow()
+
+  private val _isSpeaking = MutableStateFlow(false)
+  val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
   private val _speakerMuted = MutableStateFlow(false)
   val speakerMuted: StateFlow<Boolean> = _speakerMuted.asStateFlow()
@@ -151,7 +154,7 @@ class CoopViewModel(
 
   fun leaveCurrentRoom() {
     val room = _activeRoom.value ?: return
-    stopVoiceRecording()
+    stopOpenMic()
     detachRoomListeners()
     if (room.hostId == currentUserId) {
       realtimeSync?.cleanupRoom(room.id)
@@ -247,40 +250,56 @@ class CoopViewModel(
     }
   }
 
-  fun startVoiceRecording() {
+  /** Starts the continuous open-mic stream if in a room, mic is unmuted, and RECORD_AUDIO is granted. */
+  fun ensureOpenMicRunning(hasMicPermission: Boolean) {
     val room = _activeRoom.value ?: return
-    if (_voiceRecording.value) return
-    _voiceRecording.value = true
+    if (!_micEnabled.value || !hasMicPermission) {
+      stopOpenMic()
+      return
+    }
+    if (captureJob?.isActive == true) return
     captureJob = viewModelScope.launch {
-      val clip = voiceManager.recordClipAndEncode(maxDurationMs = 3000L)
-      _voiceRecording.value = false
-      if (clip != null) {
-        if (realtimeSync != null) {
-          realtimeSync.pushVoiceClip(
-            roomId = room.id,
-            senderId = currentUserId,
-            senderName = displayName,
-            audioBase64 = clip.base64,
-            durationMs = clip.durationMs,
-          )
-        } else {
-          repository.sendVoiceClip(
-            roomId = room.id,
-            senderName = displayName,
-            audioBase64 = clip.base64,
-            durationMs = clip.durationMs,
-            memberUids = room.memberUids,
-          ).onFailure { err ->
-            _actionError.value = err.message ?: "Ses gönderilemedi."
+      voiceManager.runOpenMicLoop(
+        onSpeakingChanged = { speaking -> _isSpeaking.value = speaking },
+        onVoiceChunk = { clip ->
+          val active = _activeRoom.value ?: return@runOpenMicLoop
+          if (realtimeSync != null) {
+            realtimeSync.pushVoiceClip(
+              roomId = active.id,
+              senderId = currentUserId,
+              senderName = displayName,
+              audioBase64 = clip.base64,
+              durationMs = clip.durationMs,
+            )
+          } else {
+            repository.sendVoiceClip(
+              roomId = active.id,
+              senderName = displayName,
+              audioBase64 = clip.base64,
+              durationMs = clip.durationMs,
+              memberUids = active.memberUids,
+            )
           }
-        }
-      }
+        },
+      )
     }
   }
 
-  fun stopVoiceRecording() {
-    voiceManager.stopRecording()
-    _voiceRecording.value = false
+  fun toggleMic(hasMicPermission: Boolean) {
+    val next = !_micEnabled.value
+    _micEnabled.value = next
+    if (next && hasMicPermission) {
+      ensureOpenMicRunning(true)
+    } else {
+      stopOpenMic()
+    }
+  }
+
+  fun stopOpenMic() {
+    voiceManager.stopOpenMic()
+    captureJob?.cancel()
+    captureJob = null
+    _isSpeaking.value = false
   }
 
   fun toggleSpeakerMute() {
@@ -498,7 +517,7 @@ class CoopViewModel(
 
   override fun onCleared() {
     super.onCleared()
-    stopVoiceRecording()
+    stopOpenMic()
     detachRoomListeners()
   }
 

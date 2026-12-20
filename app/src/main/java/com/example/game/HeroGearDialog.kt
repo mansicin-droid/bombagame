@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +33,7 @@ import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.HeadsetOff
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SportsMma
 import androidx.compose.material3.Button
@@ -45,12 +45,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -294,24 +294,36 @@ private fun SkillUpgradeRow(
 }
 
 /**
- * Reusable Push-to-Talk Voice Chat controls with runtime RECORD_AUDIO permission request.
- * Works cleanly inside both Room Lobby and In-Game HUD.
+ * Always-on (open-mic) Voice Chat control with automatic permission check and one-tap mute/unmute.
+ * No push-to-talk holding required — speaks automatically with Voice Activity Detection.
  */
 @Composable
-fun VoicePushToTalkControl(
-  isRecording: Boolean,
+fun OpenMicVoiceControl(
+  micEnabled: Boolean,
+  isSpeaking: Boolean,
   speakerMuted: Boolean,
   activeSpeakerName: String?,
   compact: Boolean = false,
-  onStartTalk: () -> Unit,
-  onStopTalk: () -> Unit,
+  onPermissionResult: (Boolean) -> Unit,
+  onToggleMic: (Boolean) -> Unit,
   onToggleSpeaker: () -> Unit,
 ) {
   val context = LocalContext.current
+  val hasPerm =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+      PackageManager.PERMISSION_GRANTED
   val permissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-      if (granted) onStartTalk()
+      onPermissionResult(granted)
     }
+
+  LaunchedEffect(hasPerm, micEnabled) {
+    if (hasPerm) {
+      onPermissionResult(true)
+    } else if (micEnabled) {
+      permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+  }
 
   Row(
     verticalAlignment = Alignment.CenterVertically,
@@ -330,37 +342,36 @@ fun VoicePushToTalkControl(
       }
     }
 
+    val liveOn = micEnabled && hasPerm
+    val bgColor =
+      when {
+        !liveOn -> MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+        isSpeaking -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
+      }
+    val borderColor =
+      when {
+        !liveOn -> MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
+        isSpeaking -> Color.White
+        activeSpeakerName != null -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f)
+      }
+
     Surface(
+      onClick = {
+        val grantedNow =
+          ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!grantedNow) {
+          permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+          onToggleMic(true)
+        }
+      },
       shape = RoundedCornerShape(12.dp),
-      color =
-        if (isRecording) MaterialTheme.colorScheme.error
-        else MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-      border =
-        BorderStroke(
-          1.5.dp,
-          if (isRecording) Color.White
-          else if (activeSpeakerName != null) MaterialTheme.colorScheme.secondary
-          else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-        ),
-      modifier =
-        Modifier.height(48.dp)
-          .testTag("voice_ptt_button")
-          .pointerInput(Unit) {
-            detectTapGestures(
-              onPress = {
-                val hasPerm =
-                  ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                    PackageManager.PERMISSION_GRANTED
-                if (!hasPerm) {
-                  permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                } else {
-                  onStartTalk()
-                  tryAwaitRelease()
-                  onStopTalk()
-                }
-              }
-            )
-          },
+      color = bgColor,
+      border = BorderStroke(1.5.dp, borderColor),
+      modifier = Modifier.height(48.dp).testTag("voice_mic_toggle"),
     ) {
       Row(
         modifier = Modifier.padding(horizontal = if (compact) 12.dp else 14.dp),
@@ -368,22 +379,33 @@ fun VoicePushToTalkControl(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         Icon(
-          imageVector = Icons.Filled.Mic,
-          contentDescription = "Bas Konuş",
-          tint = if (isRecording) Color.White else MaterialTheme.colorScheme.primary,
+          imageVector = if (liveOn) Icons.Filled.Mic else Icons.Filled.MicOff,
+          contentDescription = if (liveOn) "Mikrofon Açık" else "Mikrofon Kapalı",
+          tint =
+            when {
+              !liveOn -> MaterialTheme.colorScheme.error
+              isSpeaking -> Color(0xFF06110D)
+              else -> MaterialTheme.colorScheme.secondary
+            },
           modifier = Modifier.size(18.dp),
         )
-        if (!compact || isRecording || activeSpeakerName != null) {
+        if (!compact || isSpeaking || activeSpeakerName != null || !liveOn) {
           Text(
             text =
               when {
-                isRecording -> "KONUŞULUYOR..."
                 activeSpeakerName != null -> "$activeSpeakerName..."
-                else -> "BAS-KONUŞ"
+                isSpeaking -> "KONUŞUYOR"
+                liveOn -> "MİK AÇIK"
+                else -> "MİK KAPALI"
               },
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = if (isRecording) Color.White else MaterialTheme.colorScheme.onSurface,
+            color =
+              when {
+                !liveOn -> MaterialTheme.colorScheme.error
+                isSpeaking -> Color(0xFF06110D)
+                else -> MaterialTheme.colorScheme.secondary
+              },
           )
         }
       }

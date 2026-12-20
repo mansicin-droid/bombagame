@@ -9,35 +9,55 @@ import android.media.MediaRecorder
 import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.sqrt
 
 /**
- * Lightweight, 100% free Push-to-Talk voice manager using 8kHz mono mu-law PCM compression.
- * 3 seconds of audio compresses to ~24KB raw (~32KB Base64), safely inside Firestore's 48KB clip limit.
- * Zero WebRTC/SFU servers or paid SDKs required.
+ * Lightweight, 100% free always-on (open-mic) voice chat manager with Voice Activity Detection (VAD).
+ * - Streams ~750ms 8kHz mono mu-law PCM chunks automatically whenever the player speaks.
+ * - Silence is automatically gated (zero bandwidth & zero lag when quiet).
+ * - Users can mute/unmute mic or speaker anytime with a single tap.
  */
 class VoiceChatManager {
   @Volatile var speakerMuted: Boolean = false
-  private val recording = AtomicBoolean(false)
-  private var recordStartMs = 0L
+  private val micActive = AtomicBoolean(false)
 
-  val isRecording: Boolean
-    get() = recording.get()
+  val isMicRunning: Boolean
+    get() = micActive.get()
 
+  /**
+   * Keeps AudioRecord continuously open while active and invokes [onVoiceChunk] for every
+   * ~750ms speech chunk detected by RMS voice activity detection.
+   */
   @SuppressLint("MissingPermission")
-  suspend fun recordClipAndEncode(maxDurationMs: Long = MAX_DURATION_MS): EncodedVoiceClip? =
-    withContext(Dispatchers.IO) {
-      if (!recording.compareAndSet(false, true)) return@withContext null
-      var audioRecord: AudioRecord? = null
-      try {
-        val minBuf = AudioRecord.getMinBufferSize(
-          SAMPLE_RATE,
-          AudioFormat.CHANNEL_IN_MONO,
-          AudioFormat.ENCODING_PCM_16BIT,
-        )
-        val bufferSize = maxOf(minBuf, SAMPLE_RATE) // at least ~0.5s buffer
+  suspend fun runOpenMicLoop(
+    onSpeakingChanged: (Boolean) -> Unit,
+    onVoiceChunk: suspend (EncodedVoiceClip) -> Unit,
+  ) = withContext(Dispatchers.IO) {
+    if (!micActive.compareAndSet(false, true)) return@withContext
+    var audioRecord: AudioRecord? = null
+    try {
+      val minBuf = AudioRecord.getMinBufferSize(
+        SAMPLE_RATE,
+        AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT,
+      )
+      val bufferSize = maxOf(minBuf, SAMPLE_RATE) // ~0.5s native ring buffer
+      audioRecord = AudioRecord(
+        MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+        SAMPLE_RATE,
+        AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT,
+        bufferSize,
+      )
+      if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
+        // Fallback to standard MIC if VOICE_COMMUNICATION is unsupported on some devices/emulators
+        runCatching { audioRecord.release() }
         audioRecord = AudioRecord(
           MediaRecorder.AudioSource.MIC,
           SAMPLE_RATE,
@@ -45,47 +65,83 @@ class VoiceChatManager {
           AudioFormat.ENCODING_PCM_16BIT,
           bufferSize,
         )
-        if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
-          Log.w(TAG, "AudioRecord failed to initialize")
-          return@withContext null
+      }
+      if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
+        Log.w(TAG, "AudioRecord failed to initialize")
+        return@withContext
+      }
+
+      val out = ByteArrayOutputStream(CHUNK_BYTES + 256)
+      val pcmFrame = ShortArray(FRAME_SAMPLES) // 80ms frame
+      var chunkStartMs = 0L
+      var speechDetectedInChunk = false
+      var hangFramesLeft = 0
+      var wasSpeaking = false
+
+      audioRecord.startRecording()
+
+      while (micActive.get() && currentCoroutineContext().isActive) {
+        val read = audioRecord.read(pcmFrame, 0, pcmFrame.size)
+        if (read <= 0) {
+          delay(15L)
+          continue
         }
 
-        val out = ByteArrayOutputStream(24_000)
-        val pcmChunk = ShortArray(640) // 80ms chunk
-        recordStartMs = System.currentTimeMillis()
-        audioRecord.startRecording()
+        // Compute RMS energy for lightweight Voice Activity Detection (VAD)
+        var sumSq = 0.0
+        for (i in 0 until read) {
+          val v = pcmFrame[i].toDouble()
+          sumSq += v * v
+        }
+        val rms = sqrt(sumSq / read.toDouble())
+        val isLoud = rms >= VAD_RMS_THRESHOLD
 
-        while (recording.get()) {
-          val elapsed = System.currentTimeMillis() - recordStartMs
-          if (elapsed >= maxDurationMs || out.size() >= MAX_RAW_BYTES) break
-          val read = audioRecord.read(pcmChunk, 0, pcmChunk.size)
-          if (read > 0) {
-            for (i in 0 until read) {
-              if (out.size() >= MAX_RAW_BYTES) break
-              out.write(linearToMuLaw(pcmChunk[i]).toInt() and 0xFF)
-            }
+        if (isLoud) {
+          hangFramesLeft = VAD_HANG_FRAMES
+          speechDetectedInChunk = true
+        } else if (hangFramesLeft > 0) {
+          hangFramesLeft--
+          speechDetectedInChunk = true
+        }
+
+        val currentlySpeaking = isLoud || hangFramesLeft > 0
+        if (currentlySpeaking != wasSpeaking) {
+          wasSpeaking = currentlySpeaking
+          onSpeakingChanged(currentlySpeaking)
+        }
+
+        if (currentlySpeaking) {
+          if (out.size() == 0) chunkStartMs = System.currentTimeMillis()
+          for (i in 0 until read) {
+            out.write(linearToMuLaw(pcmFrame[i]).toInt() and 0xFF)
           }
         }
 
-        val rawBytes = out.toByteArray()
-        val durationMs = (System.currentTimeMillis() - recordStartMs).coerceIn(120L, MAX_DURATION_MS)
-        if (rawBytes.size < 400) return@withContext null
-
-        val b64 = Base64.encodeToString(rawBytes, Base64.NO_WRAP)
-        if (b64.length !in 16..47_500) return@withContext null
-        EncodedVoiceClip(base64 = b64, durationMs = durationMs)
-      } catch (e: Exception) {
-        Log.w(TAG, "Voice capture error", e)
-        null
-      } finally {
-        recording.set(false)
-        runCatching { audioRecord?.stop() }
-        runCatching { audioRecord?.release() }
+        val shouldFlush =
+          out.size() >= CHUNK_BYTES || (out.size() >= MIN_FLUSH_BYTES && !currentlySpeaking && speechDetectedInChunk)
+        if (shouldFlush) {
+          val raw = out.toByteArray()
+          val dur = (System.currentTimeMillis() - chunkStartMs).coerceIn(120L, MAX_DURATION_MS)
+          out.reset()
+          speechDetectedInChunk = false
+          val b64 = Base64.encodeToString(raw, Base64.NO_WRAP)
+          if (b64.length in 16..47_500) {
+            onVoiceChunk(EncodedVoiceClip(base64 = b64, durationMs = dur))
+          }
+        }
       }
+    } catch (e: Exception) {
+      Log.w(TAG, "Open-mic capture error", e)
+    } finally {
+      micActive.set(false)
+      onSpeakingChanged(false)
+      runCatching { audioRecord?.stop() }
+      runCatching { audioRecord?.release() }
     }
+  }
 
-  fun stopRecording() {
-    recording.set(false)
+  fun stopOpenMic() {
+    micActive.set(false)
   }
 
   suspend fun playClipBase64(base64Audio: String) = withContext(Dispatchers.IO) {
@@ -113,16 +169,23 @@ class VoiceChatManager {
             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .build()
         )
-        .setBufferSizeInBytes(maxOf(byteSize, AudioTrack.getMinBufferSize(
-          SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
-        )))
+        .setBufferSizeInBytes(
+          maxOf(
+            byteSize,
+            AudioTrack.getMinBufferSize(
+              SAMPLE_RATE,
+              AudioFormat.CHANNEL_OUT_MONO,
+              AudioFormat.ENCODING_PCM_16BIT,
+            ),
+          )
+        )
         .setTransferMode(AudioTrack.MODE_STATIC)
         .build()
 
       track.write(pcm, 0, pcm.size)
       track.play()
-      val waitMs = ((pcm.size * 1000L) / SAMPLE_RATE) + 120L
-      kotlinx.coroutines.delay(waitMs.coerceAtMost(4200L))
+      val waitMs = ((pcm.size * 1000L) / SAMPLE_RATE) + 40L
+      delay(waitMs.coerceAtMost(4000L))
     } catch (e: Exception) {
       Log.w(TAG, "Voice playback error", e)
     } finally {
@@ -166,8 +229,12 @@ class VoiceChatManager {
   private companion object {
     const val TAG = "VoiceChat"
     const val SAMPLE_RATE = 8000
-    const val MAX_DURATION_MS = 3000L
-    const val MAX_RAW_BYTES = 26_000 // ~34.7KB base64, well below 48KB rule limit
+    const val FRAME_SAMPLES = 640 // 80ms frame
+    const val CHUNK_BYTES = 6_400 // ~0.8s mu-law chunk (~8.5KB Base64, instant delivery)
+    const val MIN_FLUSH_BYTES = 1_600 // ~0.2s minimum trailing speech chunk
+    const val MAX_DURATION_MS = 3500L
+    const val VAD_RMS_THRESHOLD = 420.0
+    const val VAD_HANG_FRAMES = 5 // Keep recording ~400ms after speech pause
     const val BIAS = 0x84
     const val CLIP = 32635
   }
