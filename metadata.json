@@ -1,0 +1,6 @@
+{
+  "name": "Son 10 Dakika",
+  "description": "10 dakika dayan, XP topla, seviye atla ve boss'u yen. Günlük seed, dönen küreler, şok dalgası ve skor paylaşımı içeren hayatta kalma arena oyunu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

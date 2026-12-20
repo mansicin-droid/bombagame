@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">Son 10 Dakika</string>
+    <string name="menu_play">BAŞLA</string>
+    <string name="menu_subtitle">ARENA HAYATTA KALMA</string>
+    <string name="menu_daily_seed">Günlük Seed</string>
+    <string name="menu_best_score">En İyi Skor</string>
+    <string name="menu_best_time">En İyi Süre</string>
+    <string name="menu_mode_full">10 Dakika</string>
+    <string name="menu_mode_test">Test (45 sn)</string>
+    <string name="hud_level">SEV</string>
+    <string name="hud_kills">Leş</string>
+    <string name="hud_score">Skor</string>
+    <string name="hud_boss_warning">BOSS YAKLAŞIYOR!</string>
+    <string name="levelup_title">SEVİYE ATLADIN</string>
+    <string name="levelup_subtitle">Bir güçlendirme seç (1 / 2 / 3)</string>
+    <string name="badge_new">YENİ</string>
+    <string name="badge_max">MAKS</string>
+    <string name="pause_title">DURAKLATILDI</string>
+    <string name="pause_resume">DEVAM ET</string>
+    <string name="pause_restart">YENİDEN BAŞLA</string>
+    <string name="pause_menu">ANA MENÜ</string>
+    <string name="gameover_title">OYUN BİTTİ</string>
+    <string name="victory_title">ZAFER!</string>
+    <string name="victory_subtitle">Boss yenildi, arena temizlendi.</string>
+    <string name="action_share">PAYLAŞ</string>
+    <string name="action_play_again">TEKRAR OYNA</string>
+    <string name="sound_on">Ses Açık</string>
+    <string name="sound_off">Ses Kapalı</string>
+    <string name="cd_sound_toggle">Sesi aç veya kapat</string>
+    <string name="cd_pause">Oyunu duraklat</string>
+    <string name="cd_menu_bg">Karanlık fantezi arena arka planı</string>
+    <string name="cd_share_score">Skoru paylaş</string>
+    <string name="share_chooser_title">Skorunu Paylaş</string>
+    <string name="rtdb_url">https://gen-lang-client-0954446398-default-rtdb.firebaseio.com/</string>
+</resources>

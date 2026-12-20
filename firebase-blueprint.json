@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "CoopRoom": {
+      "title": "CoopRoom",
+      "description": "Open room shown on main screen supporting COOP, ARENA (PvP), and TOWER modes.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "roomTitle": { "type": "string" },
+        "mode": { "type": "string", "enum": ["COOP", "ARENA", "TOWER"] },
+        "status": { "type": "string", "enum": ["WAITING", "PLAYING", "FINISHED"] },
+        "seed": { "type": "integer" },
+        "stage": { "type": "integer" },
+        "towerFloor": { "type": "integer" },
+        "bossEngaged": { "type": "boolean" },
+        "bossHp": { "type": "integer" },
+        "bossMaxHp": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "maxPlayers": { "type": "integer" },
+        "testMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "hostName", "roomTitle", "mode", "status", "seed", "stage", "towerFloor", "bossEngaged", "bossHp", "bossMaxHp", "memberUids", "maxPlayers", "testMode", "createdAt", "updatedAt"]
+    },
+    "CoopPlayer": {
+      "title": "CoopPlayer",
+      "description": "Live player state synced inside a room (supports Arena PvP hits & stats).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "colorIndex": { "type": "integer" },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "hp": { "type": "integer" },
+        "maxHp": { "type": "integer" },
+        "level": { "type": "integer" },
+        "score": { "type": "integer" },
+        "kills": { "type": "integer" },
+        "pvpWins": { "type": "integer" },
+        "alive": { "type": "boolean" },
+        "ready": { "type": "boolean" },
+        "facingRight": { "type": "boolean" },
+        "attackPulse": { "type": "integer" },
+        "attackAngle": { "type": "number" },
+        "memberUids": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "colorIndex", "posX", "posY", "hp", "maxHp", "level", "score", "kills", "pvpWins", "alive", "ready", "facingRight", "attackPulse", "attackAngle", "memberUids", "updatedAt"]
+    },
+    "VoiceClip": {
+      "title": "VoiceClip",
+      "description": "Short push-to-talk compressed voice message relayed to members of the same room.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "audioBase64": { "type": "string" },
+        "durationMs": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "audioBase64", "durationMs", "memberUids", "createdAt"]
+    },
+    "UserRecord": {
+      "title": "UserRecord",
+      "description": "Permanent hero RPG stats, unlocked skill points, equipped gear IDs, and personal bests.",
+      "type": "object",
+      "properties": {
+        "score": { "type": "integer" },
+        "bestStage": { "type": "integer" },
+        "bestTowerFloor": { "type": "integer" },
+        "bestTimeSeconds": { "type": "number" },
+        "bestKills": { "type": "integer" },
+        "bossesDefeated": { "type": "integer" },
+        "pvpWins": { "type": "integer" },
+        "accountLevel": { "type": "integer" },
+        "accountXp": { "type": "integer" },
+        "skillPoints": { "type": "integer" },
+        "skillHpLv": { "type": "integer" },
+        "skillDmgLv": { "type": "integer" },
+        "skillCritLv": { "type": "integer" },
+        "skillSpeedLv": { "type": "integer" },
+        "equippedWeaponId": { "type": "string" },
+        "equippedArmorId": { "type": "string" },
+        "equippedBootsId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["score", "bestStage", "bestTowerFloor", "bestTimeSeconds", "bestKills", "bossesDefeated", "pvpWins", "accountLevel", "accountXp", "skillPoints", "skillHpLv", "skillDmgLv", "skillCritLv", "skillSpeedLv", "equippedWeaponId", "equippedArmorId", "equippedBootsId", "updatedAt"]
+    },
+    "GearItem": {
+      "title": "GearItem",
+      "description": "Permanent Weapon, Armor, or Boots loot dropped by bosses.",
+      "type": "object",
+      "properties": {
+        "slot": { "type": "string", "enum": ["WEAPON", "ARMOR", "BOOTS"] },
+        "rarity": { "type": "string", "enum": ["COMMON", "RARE", "EPIC", "LEGENDARY"] },
+        "name": { "type": "string" },
+        "attackBonus": { "type": "integer" },
+        "hpBonus": { "type": "integer" },
+        "speedBonus": { "type": "integer" },
+        "critBonus": { "type": "integer" },
+        "sourceBoss": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slot", "rarity", "name", "attackBonus", "hpBonus", "speedBonus", "critBonus", "sourceBoss", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": { "schema": { "$ref": "#/entities/CoopRoom" }, "description": "Live open rooms across COOP, ARENA, and TOWER modes." },
+    "/rooms/{roomId}/players/{playerId}": { "schema": { "$ref": "#/entities/CoopPlayer" }, "description": "Real-time player states inside a room." },
+    "/rooms/{roomId}/voice/{clipId}": { "schema": { "$ref": "#/entities/VoiceClip" }, "description": "Short push-to-talk voice clips relayed between room members." },
+    "/users/{userId}/records/{recordId}": { "schema": { "$ref": "#/entities/UserRecord" }, "description": "Owner-isolated hero progression and records." },
+    "/users/{userId}/gear/{gearId}": { "schema": { "$ref": "#/entities/GearItem" }, "description": "Owner-isolated boss-dropped equipment." }
+  }
+}

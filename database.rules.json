@@ -1,0 +1,29 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "liveRooms": {
+      "$roomId": {
+        "players": {
+          ".read": "auth != null",
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid",
+            ".validate": "!newData.exists() || (newData.hasChildren(['userId','displayName','colorIndex','posX','posY','hp','maxHp','level','score','kills','pvpWins','alive','facingRight','attackPulse','attackAngle','updatedAt']) && newData.child('userId').val() == $uid && newData.child('displayName').isString() && newData.child('displayName').val().length <= 30 && newData.child('posX').isNumber() && newData.child('posX').val() >= -2000 && newData.child('posX').val() <= 2000 && newData.child('posY').isNumber() && newData.child('posY').val() >= -2000 && newData.child('posY').val() <= 2000 && newData.child('hp').isNumber() && newData.child('hp').val() >= 0 && newData.child('hp').val() <= 50000 && newData.child('maxHp').isNumber() && newData.child('maxHp').val() >= 1 && newData.child('maxHp').val() <= 50000 && newData.child('attackPulse').isNumber() && newData.child('attackAngle').isNumber())"
+          }
+        },
+        "voice": {
+          ".read": "auth != null",
+          "$clipId": {
+            ".write": "auth != null && (!newData.exists() ? data.child('senderId').val() == auth.uid : newData.child('senderId').val() == auth.uid)",
+            ".validate": "!newData.exists() || (newData.hasChildren(['senderId','senderName','audioBase64','durationMs','createdAt']) && newData.child('senderId').val() == auth.uid && newData.child('senderName').isString() && newData.child('senderName').val().length <= 30 && newData.child('audioBase64').isString() && newData.child('audioBase64').val().length >= 16 && newData.child('audioBase64').val().length <= 48000 && newData.child('durationMs').isNumber() && newData.child('durationMs').val() >= 100 && newData.child('durationMs').val() <= 4000)"
+          }
+        },
+        "boss": {
+          ".read": "auth != null",
+          ".write": "auth != null",
+          ".validate": "!newData.exists() || (newData.hasChildren(['stage','towerFloor','bossEngaged','bossHp','bossMaxHp','updatedAt']) && newData.child('bossHp').isNumber() && newData.child('bossHp').val() >= 0 && newData.child('bossHp').val() <= 1000000)"
+        }
+      }
+    }
+  }
+}
